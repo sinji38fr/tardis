@@ -19,4 +19,6 @@ jobs:
           node --check app/static/app.js
           node --test tests/snapshot-paths.test.cjs
       - name: Installation manifest
-        run: docker compose config --quiet
+        run: |
+          docker compose config --quiet
+          TARDIS_NFS_SERVER=192.0.2.1 docker compose -f compose.yaml -f compose.nfs.yaml --profile storage-tools config --quiet

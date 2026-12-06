@@ -4,6 +4,8 @@ Sauvegardes centralisées de serveurs Linux, avec interface Web en français et 
 
 [GitHub](https://github.com/sinji38fr/tardis) · [Docker Hub](https://hub.docker.com/r/shinji38fr/tardis) · [Exploitation](OPERATIONS.md)
 
+Pour stocker les versions sur un NAS tout en gardant SQLite locale : [configuration NFS et migration des données](NFS.md).
+
 ## Installation
 
 Docker Engine et Docker Compose sont nécessaires. Les images sont prévues pour Linux amd64 et arm64.

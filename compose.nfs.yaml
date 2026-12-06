@@ -1,0 +1,94 @@
+# Optional storage profile. SQLite and the private vault remain local.
+# Set TARDIS_NFS_SERVER in .env; use only one writer host for this directory.
+services:
+  web:
+    environment:
+      TARDIS_BACKUP_DIR: /backups/tardis
+    volumes:
+      - type: volume
+        source: tardis_nfs
+        target: /backups
+        read_only: true
+        volume:
+          nocopy: true
+  worker:
+    environment:
+      TARDIS_BACKUP_DIR: /backups/tardis
+    volumes:
+      - type: volume
+        source: tardis_nfs
+        target: /backups
+        read_only: false
+        volume:
+          nocopy: true
+  storage-check:
+    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.0}
+    profiles: [storage-tools]
+    user: "10001:10001"
+    entrypoint: [python, -c]
+    command:
+      - |
+        import fcntl, os, tempfile
+        from pathlib import Path
+        root = Path('/nas/tardis')
+        mounted = False
+        for line in Path('/proc/self/mountinfo').read_text().splitlines():
+            before, after = line.split(' - ', 1)
+            if before.split()[4] == '/nas' and after.split()[0] in ('nfs', 'nfs4'):
+                mounted = True
+        if not mounted:
+            raise SystemExit('Refus : /nas ne correspond pas a un montage NFS.')
+        if not root.is_dir():
+            raise SystemExit('Creer le dossier tardis dans le partage et donner les droits a UID/GID 10001.')
+        with tempfile.TemporaryDirectory(prefix='.tardis-check-', dir=root) as temporary:
+            first = Path(temporary) / 'original'
+            second = Path(temporary) / 'linked'
+            first.write_bytes(b'TARDIS NFS storage check\n')
+            os.link(first, second)
+            assert os.path.samestat(first.stat(), second.stat()), 'Les liens physiques ne sont pas fonctionnels.'
+            assert second.read_bytes() == first.read_bytes()
+            with first.open('rb') as lock, second.open('rb') as contender:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    pass
+                else:
+                    raise SystemExit('Les verrous de fichiers ne fournissent pas exclusion.')
+        print('NFS : OK ; UID/GID 10001 : OK ; liens physiques : OK ; verrous : OK.')
+    volumes:
+      - type: volume
+        source: tardis_nfs
+        target: /nas
+        volume:
+          nocopy: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  storage-migrate:
+    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.0}
+    profiles: [storage-tools]
+    user: "10001:10001"
+    entrypoint: [/usr/bin/rsync]
+    # Preview only by default. Stop Web/worker before the actual copy.
+    command: [-aHn, --numeric-ids, --itemize-changes, /previous/, /nas/tardis/]
+    volumes:
+      - type: volume
+        source: tardis_backups
+        target: /previous
+        read_only: true
+        volume:
+          nocopy: true
+      - type: volume
+        source: tardis_nfs
+        target: /nas
+        volume:
+          nocopy: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+volumes:
+  tardis_nfs:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: "addr=${TARDIS_NFS_SERVER:?Set TARDIS_NFS_SERVER in .env},nfsvers=3,proto=tcp,rw,hard,local_lock=all"
+      device: ":${TARDIS_NFS_EXPORT:-/mnt/sda2}"
