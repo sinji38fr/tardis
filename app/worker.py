@@ -25,6 +25,7 @@ from .vault import Vault
 from .storage import measure_storage, remove_tree
 from .notifications import emit, deliver_pending
 from .operations import restore_operation, verify_operation
+from .deletion import purge_backup
 
 LOG = logging.getLogger('tardis.worker')
 
@@ -54,6 +55,7 @@ class Worker:
             has_keys = db.execute('SELECT count(*) FROM ssh_keys').fetchone()[0] > 0
         self.vault = Vault(self.settings.secret_dir, has_keys, read_only=True)
         self.stop = threading.Event()
+        self.storage_lock = threading.RLock()
         self.lock = None
 
     def acquire(self):
@@ -137,6 +139,10 @@ class Worker:
         with self.store.connect() as db:
             running = list(db.execute("SELECT * FROM jobs WHERE state='running'"))
         for job in running:
+            if job['kind'] == 'delete_backup':
+                with self.store.connect() as db:
+                    db.execute("UPDATE jobs SET state='queued',started_at=NULL WHERE id=?", (job['id'],))
+                continue
             directory = self.settings.backup_dir / 'snapshots' / job['id']
             manifest = directory / '.tardis.json'
             if job['kind'] == 'backup' and manifest.is_file():
@@ -265,7 +271,14 @@ class Worker:
         result={}
         try:
             self.append_log(job['id'], 'Démarrage de l’opération.')
-            if job['kind'] == 'database':
+            if job['kind'] == 'delete_backup':
+                with self.storage_lock:
+                    result = purge_backup(self, job, self.runner(job).checkpoint)
+                try:
+                    self.update_storage()
+                except Exception:
+                    LOG.exception('Mesure de stockage différée après suppression')
+            elif job['kind'] == 'database':
                 record = backup_database(self.store.path, self.settings.database_backup_dir,
                                          self.settings.database_backup_keep)
                 self.append_log(job['id'], f"Copie SQLite vérifiée : {record['filename']}")
@@ -405,8 +418,15 @@ class Worker:
         if due:emit(self.store,self.settings,'storage.warning','storage',{'used_percent':record['filesystem_used_percent']})
 
     def cleanup_caches(self):
+        # Maintenance runs concurrently with the queue worker. Do not race a
+        # complete removal against an engine's revision cleanup.
+        with self.storage_lock:
+            self._cleanup_caches()
+
+    def _cleanup_caches(self):
         with self.store.connect() as db:
-            backups=[dict(row) for row in db.execute('SELECT id,engine,revision FROM backups')]
+            backups=[dict(row) for row in db.execute('''SELECT id,engine,revision FROM backups b
+                WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE backup_id=b.id AND kind='delete_backup')''')]
             active=[json.loads(row[0]) for row in db.execute("SELECT configuration FROM jobs WHERE state IN ('queued','running')")]
         for backup in backups:
             keep={backup['revision']}

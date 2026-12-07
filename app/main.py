@@ -17,6 +17,7 @@ from .vault import PublicVault
 from .initialize import initialize
 from .engines import default_registry
 from .runtime_api import install_runtime, runtime_status
+from .deletion import request_deletion
 
 ASSETS = Path(__file__).parent
 KEY_COLUMNS = 'id,name,fingerprint,key_type,public_key,created_at'
@@ -41,7 +42,7 @@ def create_app(settings=None):
         application.state.vault = PublicVault(settings.public_directory)
         yield
 
-    api = FastAPI(title='TARDIS', version='1.0.0', lifespan=lifespan)
+    api = FastAPI(title='TARDIS', version='1.0.1', lifespan=lifespan)
     api.state.settings = settings
     templates = Jinja2Templates(directory=ASSETS / 'templates')
     api.mount('/static', StaticFiles(directory=ASSETS / 'static'), name='static')
@@ -100,7 +101,7 @@ def create_app(settings=None):
     def health():
         with store().connect() as db:
             db.execute('SELECT 1').fetchone()
-        return {'status': 'ok', 'version': '1.0.0'}
+        return {'status': 'ok', 'version': '1.0.1'}
 
     @api.get('/', response_class=HTMLResponse)
     def home(request: Request):
@@ -112,7 +113,7 @@ def create_app(settings=None):
         with store().connect() as db:
             counts = {table: db.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
                       for table in ('servers', 'backups', 'ssh_keys')}
-        return {'version': '1.0.0', 'public_url': settings.public_url, 'authentication': 'none',
+        return {'version': '1.0.1', 'public_url': settings.public_url, 'authentication': 'none',
                 'counts': counts, 'capabilities': {'configuration': True, 'backup_execution': True,
                                                  'ssh_test': True, 'restore': 'preview_and_remote', 'checksums': True},
                 **runtime_status(store(), settings)}
@@ -206,7 +207,10 @@ def create_app(settings=None):
     @api.get('/api/v1/backups')
     def backups():
         with store().connect() as db:
-            return [backup_record(row) for row in db.execute('SELECT * FROM backups ORDER BY name COLLATE NOCASE')]
+            return [backup_record(row) for row in db.execute('''SELECT b.*,
+                (SELECT state FROM jobs WHERE backup_id=b.id AND kind='delete_backup'
+                 ORDER BY created_at DESC LIMIT 1) AS deletion_state
+                FROM backups b ORDER BY name COLLATE NOCASE''')]
 
     def save_backup(identifier, data, create):
         try:
@@ -219,6 +223,8 @@ def create_app(settings=None):
             server = require(db, 'servers', data.server_id)
             key = require(db, 'ssh_keys', data.key_id)
             previous = None if create else require(db, 'backups', identifier)
+            if not create and db.execute("SELECT 1 FROM jobs WHERE backup_id=? AND kind='delete_backup'", (identifier,)).fetchone():
+                raise HTTPException(409, 'Suppression engagée : la configuration ne peut plus être modifiée.')
             record = {'id': identifier, **data.model_dump(),
                       'revision': 1 if create else previous['revision'] + 1,
                       'created_at': now() if create else previous['created_at'], 'updated_at': now()}
@@ -246,6 +252,15 @@ def create_app(settings=None):
     @api.put('/api/v1/backups/{identifier}')
     def update_backup(identifier: str, data: BackupInput):
         return save_backup(identifier, data, False)
+
+    @api.delete('/api/v1/backups/{identifier}', status_code=202)
+    def delete_backup(identifier: str):
+        try:
+            return request_deletion(store(), identifier)
+        except LookupError as error:
+            raise HTTPException(404, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from None
 
     @api.get('/api/v1/backups/{identifier}/revisions')
     def revisions(identifier: str):

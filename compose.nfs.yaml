@@ -22,7 +22,7 @@ services:
         volume:
           nocopy: true
   storage-check:
-    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.0}
+    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.1}
     profiles: [storage-tools]
     user: "10001:10001"
     entrypoint: [python, -c]
@@ -65,7 +65,7 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
   storage-migrate:
-    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.0}
+    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.1}
     profiles: [storage-tools]
     user: "10001:10001"
     entrypoint: [/usr/bin/rsync]

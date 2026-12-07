@@ -106,7 +106,7 @@ def install_runtime(api, settings):
             row = db.execute('SELECT * FROM jobs WHERE id=?', (identifier,)).fetchone()
             if row is None:
                 raise HTTPException(404, 'Opération introuvable.')
-            if row['state'] not in ('queued', 'running') or row['kind']=='database':
+            if row['state'] not in ('queued', 'running') or row['kind'] in ('database', 'delete_backup'):
                 raise HTTPException(409, 'Cette opération ne peut pas être annulée.')
             db.execute("UPDATE jobs SET state='cancelled',finished_at=? WHERE id=?", (now(), identifier))
             store().audit(db, 'job.cancelled', identifier)

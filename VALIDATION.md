@@ -1,4 +1,21 @@
-# Vérification de la version 1.0
+# Vérification de la version 1.0.1
+
+Vérifié le 7 décembre 2026 avec Docker Engine Linux sous WSL :
+
+- Suite Python complète : **44 tests réussis**, incluant les collectes et restaurations SSH isolées.
+- Suppression : **12 tests réussis également sous UID/GID 10001**, sans accès à un serveur réel.
+- Suppression des versions, références SHA256, caches et staging de la seule sauvegarde choisie ;
+  conservation des fichiers partagés par liens physiques avec une autre sauvegarde, sans modifier leurs droits.
+- Refus pendant une collecte, une restauration, un aperçu ou une vérification en attente ou en cours.
+- Blocage des modifications, collectes et annulations après confirmation ; demande idempotente.
+- Attente d’un téléchargement sous verrou partagé, reprise après interruption, réessai après échec NAS,
+  refus d’un répertoire de stockage remplacé par un lien symbolique.
+- Navigation frontend : **6 tests réussis** ; syntaxe JavaScript et configurations Compose locale/NFS validées.
+
+Le stockage NFS réel a été contrôlé par l’utilisateur sur son installation. Les tests de suppression
+utilisent uniquement des données temporaires dans les conteneurs et n’effacent aucune sauvegarde réelle.
+
+## Vérification initiale de la version 1.0
 
 Vérifié le 16 novembre 2026 avec Docker Desktop (moteur Linux).
 

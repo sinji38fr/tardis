@@ -1,6 +1,6 @@
 services:
   initialize:
-    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.0}
+    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.1}
     command: ["python", "-m", "app.initialize"]
     restart: "no"
     environment:
@@ -17,7 +17,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
   web:
-    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.0}
+    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.1}
     restart: unless-stopped
     init: true
     environment:
@@ -50,7 +50,7 @@ services:
       initialize:
         condition: service_completed_successfully
   worker:
-    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.0}
+    image: ${TARDIS_IMAGE:-shinji38fr/tardis:1.0.1}
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     init: true

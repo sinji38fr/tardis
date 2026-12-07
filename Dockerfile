@@ -7,7 +7,7 @@ COPY LICENSE NOTICE ./
 RUN pip install --no-cache-dir -r requirements.lock
 RUN useradd --uid 10001 --create-home tardis && mkdir -p /data /secrets /backups /database-backups /public-keys && chown tardis:tardis /data /secrets /backups /database-backups /public-keys
 ARG VCS_REF=unknown
-LABEL org.opencontainers.image.title="TARDIS" org.opencontainers.image.version="1.0.0" org.opencontainers.image.source="https://github.com/sinji38fr/tardis" org.opencontainers.image.revision=$VCS_REF org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.title="TARDIS" org.opencontainers.image.version="1.0.1" org.opencontainers.image.source="https://github.com/sinji38fr/tardis" org.opencontainers.image.revision=$VCS_REF org.opencontainers.image.licenses="MIT"
 COPY app ./app
 USER tardis
 ENV TARDIS_DATA_DIR=/data TARDIS_SECRET_DIR=/secrets

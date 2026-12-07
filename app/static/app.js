@@ -34,12 +34,13 @@ function backupCards() {
     const key = state.keys.find(k => k.id === b.key_id);
     const latest = state.jobs.find(j => j.backup_id === b.id);
     const active = state.jobs.some(j => j.backup_id === b.id && ['queued','running'].includes(j.state));
-    const ready = b.enabled && server?.enabled && server?.host_fingerprint && state.status.worker?.online;
-    return `<article class="card"><div class="card-top"><div><h3>${esc(b.name)}</h3><p>${esc(b.login)}@${esc(server?.host)} · ${esc(key?.name)} · ${esc(b.engine)} · révision ${b.revision}</p></div><div class="card-actions"><button data-test="${b.id}" ${!ready || active ? 'disabled' : ''}>Tester</button><button data-run="${b.id}" ${!ready || active ? 'disabled' : ''}>Sauvegarder</button><button data-edit="backup" data-id="${b.id}">Modifier</button></div></div><div class="chips">${b.folders.map(f => `<code class="chip">${esc(f)}</code>`).join('')}</div><p>${esc(b.schedule)} · ${esc(b.timezone)} · ${b.retention.daily} quotidiennes / ${b.retention.weekly} hebdo / ${b.retention.monthly} mensuelles</p><span class="state ${b.enabled ? '' : 'off'}">${!b.enabled ? 'Désactivée' : !server?.host_fingerprint ? 'Empreinte SSH à valider dans Serveurs' : !state.status.worker?.online ? 'Worker hors ligne' : latest ? esc(jobState(latest.state)) : 'Prête · sauvegarde automatique active'}</span></article>`;
+    const deleting = Boolean(b.deletion_state);
+    const ready = !deleting && b.enabled && server?.enabled && server?.host_fingerprint && state.status.worker?.online;
+    return `<article class="card"><div class="card-top"><div><h3>${esc(b.name)}</h3><p>${esc(b.login)}@${esc(server?.host)} · ${esc(key?.name)} · ${esc(b.engine)} · révision ${b.revision}</p></div><div class="card-actions"><button data-test="${b.id}" ${!ready || active ? 'disabled' : ''}>Tester</button><button data-run="${b.id}" ${!ready || active ? 'disabled' : ''}>Sauvegarder</button><button data-edit="backup" data-id="${b.id}" ${deleting ? 'disabled' : ''}>Modifier</button><button data-delete="backup" data-id="${b.id}" ${active ? 'disabled' : ''}>${b.deletion_state === 'failed' ? 'Réessayer la suppression' : 'Supprimer'}</button></div></div><div class="chips">${b.folders.map(f => `<code class="chip">${esc(f)}</code>`).join('')}</div><p>${esc(b.schedule)} · ${esc(b.timezone)} · ${b.retention.daily} quotidiennes / ${b.retention.weekly} hebdo / ${b.retention.monthly} mensuelles</p><span class="state ${b.enabled ? '' : 'off'}">${deleting ? (b.deletion_state === 'failed' ? 'Suppression incomplète · réessayer' : 'Suppression en cours') : !b.enabled ? 'Désactivée' : !server?.host_fingerprint ? 'Empreinte SSH à valider dans Serveurs' : !state.status.worker?.online ? 'Worker hors ligne' : latest ? esc(jobState(latest.state)) : 'Prête · sauvegarde automatique active'}</span></article>`;
   }).join('')}</div>`;
 }
 
-const events = {'server.created':'Serveur ajouté', 'server.updated':'Serveur modifié', 'server.deleted':'Serveur supprimé', 'key.imported':'Clé SSH importée', 'key.deleted':'Clé SSH supprimée', 'backup.created':'Sauvegarde configurée', 'backup.updated':'Sauvegarde modifiée'};
+const events = {'server.created':'Serveur ajouté', 'server.updated':'Serveur modifié', 'server.deleted':'Serveur supprimé', 'key.imported':'Clé SSH importée', 'key.deleted':'Clé SSH supprimée', 'backup.created':'Sauvegarde configurée', 'backup.updated':'Sauvegarde modifiée', 'backup.deletion_requested':'Suppression demandée', 'backup.deleted':'Sauvegarde supprimée'};
 const jobState = value => ({queued:'En attente',running:'En cours',succeeded:'Réussie',failed:'Échouée',cancelled:'Annulée'})[value] || value;
 
 function render() {
@@ -66,7 +67,7 @@ function render() {
   $('#worker-status').textContent = state.status.worker?.online ? 'Worker actif · sauvegardes planifiées' : 'Worker hors ligne · vérifier le service Docker';
   const latestCopy = state.status.database_backup?.latest;
   $('#database-status').textContent = state.status.database_backup?.error || (latestCopy ? `Dernière copie SQLite vérifiée : ${new Date(latestCopy.created_at).toLocaleString('fr-FR')} · ${state.copies.length} copie(s) conservée(s)` : 'Première copie SQLite en attente du worker.');
-  $('#jobs-list').innerHTML = state.jobs.length ? `<div class="list">${state.jobs.map(j => `<article class="card"><div class="card-top"><div><h3>${esc(j.backup_name)}</h3><p>${esc(j.kind)} · ${esc(jobState(j.state))} · ${esc(new Date(j.created_at).toLocaleString('fr-FR'))}</p><p>${esc(j.error || '')}</p></div><div class="card-actions"><button data-log="${j.id}">Journal</button>${['queued','running'].includes(j.state) && j.kind !== 'database' ? `<button data-cancel-job="${j.id}">Annuler</button>` : ''}</div></div></article>`).join('')}</div>` : empty('Aucune exécution', 'Lancez un test ou une sauvegarde pour voir son résultat ici.');
+  $('#jobs-list').innerHTML = state.jobs.length ? `<div class="list">${state.jobs.map(j => `<article class="card"><div class="card-top"><div><h3>${esc(j.backup_name)}</h3><p>${esc(j.kind === 'delete_backup' ? 'Suppression complète' : j.kind)} · ${esc(jobState(j.state))} · ${esc(new Date(j.created_at).toLocaleString('fr-FR'))}</p><p>${esc(j.error || '')}</p></div><div class="card-actions"><button data-log="${j.id}">Journal</button>${['queued','running'].includes(j.state) && !['database','delete_backup'].includes(j.kind) ? `<button data-cancel-job="${j.id}">Annuler</button>` : ''}</div></div></article>`).join('')}</div>` : empty('Aucune exécution', 'Lancez un test ou une sauvegarde pour voir son résultat ici.');
   $('#snapshot-list').innerHTML = state.snapshots.length ? `<div class="list">${state.snapshots.map(s => `<article class="card"><div class="card-top"><div><h3>${esc(s.name)}</h3><p>${esc(new Date(s.created_at).toLocaleString('fr-FR'))} · ${esc(s.engine)} · révision ${s.revision}</p><p>${s.folders.map(esc).join(' · ')}</p></div><button data-browse="${s.id}">Explorer / récupérer</button></div></article>`).join('')}</div>` : empty('Aucune version publiée', 'Une version apparaît ici après une collecte complète réussie.');
   document.querySelectorAll('#snapshot-list .card').forEach((card,index) => {
     const version=state.snapshots[index];
@@ -196,16 +197,24 @@ document.addEventListener('click', async event => {
     }
     if (button.dataset.delete) {
       const kind = button.dataset.delete;
-      const item = (kind === 'server' ? state.servers : state.keys).find(x => x.id === button.dataset.id);
-      $('#confirm-text').textContent = `Supprimer « ${item.name} » ? Un élément attaché à une sauvegarde ne peut pas être supprimé.`;
+      const collections = {server:state.servers,key:state.keys,backup:state.backups};
+      const item = collections[kind].find(x => x.id === button.dataset.id);
+      $('#confirm-text').textContent = kind === 'backup'
+        ? `Supprimer définitivement « ${item.name} », toutes ses versions et son cache sur le stockage ? Cette action est irréversible. Les fichiers du serveur source, le serveur enregistré et la clé SSH sont conservés.`
+        : `Supprimer « ${item.name} » ? Un élément attaché à une sauvegarde ne peut pas être supprimé.`;
       $('#confirm-title').textContent = 'Supprimer cet élément ?';
-      $('#confirmation button[value="confirm"]').textContent = 'Supprimer';
+      $('#confirmation button[value="confirm"]').textContent = kind === 'backup' ? 'Supprimer la sauvegarde et ses versions' : 'Supprimer';
       $('#confirmation').returnValue = '';
       $('#confirmation').showModal();
       $('#confirmation').addEventListener('close',async function handle() {
         $('#confirmation').removeEventListener('close',handle);
         if ($('#confirmation').returnValue !== 'confirm') return;
-        try {await api(`/${kind === 'server' ? 'servers' : 'keys'}/${item.id}`,{method:'DELETE'}); await refresh(); notice('Élément supprimé.',true);}
+        try {
+          const routes = {server:'servers',key:'keys',backup:'backups'};
+          await api(`/${routes[kind]}/${item.id}`,{method:'DELETE'});
+          await refresh();
+          notice(kind === 'backup' ? 'Suppression ajoutée à la file. Consultez son avancement dans Exécutions.' : 'Élément supprimé.',true);
+        }
         catch (error) {notice(error.message);}
       });
     }

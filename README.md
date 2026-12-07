@@ -11,7 +11,7 @@ Pour stocker les versions sur un NAS tout en gardant SQLite locale : [configurat
 Docker Engine et Docker Compose sont nécessaires. Les images sont prévues pour Linux amd64 et arm64.
 
 ```sh
-git clone --branch v1.0.0 https://github.com/sinji38fr/tardis.git
+git clone --branch v1.0.1 https://github.com/sinji38fr/tardis.git
 cd tardis
 cp .env.example .env
 docker compose pull
@@ -26,7 +26,7 @@ Pour accéder à l’installation depuis un autre poste, modifier `.env` avant l
 TARDIS_PUBLIC_URL=http://adresse-du-serveur:8088
 TARDIS_BIND_ADDRESS=0.0.0.0
 TARDIS_PORT=8088
-TARDIS_IMAGE=shinji38fr/tardis:1.0.0
+TARDIS_IMAGE=shinji38fr/tardis:1.0.1
 ```
 
 Un sous-chemin fonctionne aussi, par exemple `https://outils.example/tardis`. Le reverse proxy doit transmettre le préfixe `/tardis` complet, sans le retirer. Le DNS, le certificat et le proxy sont configurés séparément. Le port interne reste 8000.
@@ -41,6 +41,7 @@ L’application n’intègre pas d’authentification : les personnes qui peuven
 - Coffre privé isolé du Web, avec migration automatique des clés des versions précédentes.
 - Moteurs interchangeables : rsnapshot disponible, basé sur rsync et les liens physiques.
 - Sauvegardes manuelles et planifiées, rétention, historique et journaux persistants.
+- Suppression complète d’une sauvegarde, de ses versions et de son cache, avec confirmation.
 - Exploration des versions avec les vrais chemins sources, téléchargement de fichiers.
 - Restauration sur le serveur avec aperçu et confirmation ; aucun écrasement par défaut.
 - Références SHA256 et vérification de contenu à la demande.
@@ -59,6 +60,23 @@ L’application n’intègre pas d’authentification : les personnes qui peuven
 6. Dans **Versions**, explorer les fichiers, les télécharger ou demander une restauration.
 
 Le serveur distant nécessite SSH et rsync. Le login doit pouvoir lire les dossiers. TARDIS n’installe pas d’agent et ne modifie pas les règles SSH du serveur.
+
+## Supprimer une sauvegarde
+
+Dans **Sauvegardes**, cliquer sur **Supprimer**, puis confirmer **Supprimer la sauvegarde et ses versions**.
+Le worker retire les versions, les références SHA256, le cache de toutes les révisions et les transferts
+incomplets de cette sauvegarde, puis sa configuration. Le serveur source et ses fichiers, la clé SSH,
+les autres sauvegardes et les copies SQLite restent conservés. Les journaux d’exécution restent consultables.
+
+Une opération en attente ou en cours bloque la demande. Après confirmation, les nouvelles collectes,
+restaurations et modifications sont bloquées ; les téléchargements déjà commencés peuvent finir.
+La suppression apparaît dans **Exécutions**. Si elle échoue, utiliser **Réessayer la suppression** ; un
+redémarrage du worker reprend une suppression interrompue. Le worker doit être actif et le NAS accessible.
+L’espace est libéré lorsque le dernier lien vers les fichiers est retiré ; les copies indépendantes sur
+un second disque ou les snapshots Btrfs éventuels ne sont pas supprimés.
+
+API : `DELETE /api/v1/backups/{id}` avec l’en-tête `X-Tardis-Request: 1` renvoie une opération `202`.
+Cette suppression est irréversible dès sa confirmation et ne peut pas être annulée.
 
 ## Protection de SQLite
 

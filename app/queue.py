@@ -12,6 +12,8 @@ def enqueue(store, backup_id=None, kind='backup', trigger='manual', idempotency_
             row = db.execute('SELECT * FROM backups WHERE id=?', (backup_id,)).fetchone()
             if row is None:
                 raise LookupError('Sauvegarde introuvable.')
+            if db.execute("SELECT 1 FROM jobs WHERE backup_id=? AND kind='delete_backup'", (backup_id,)).fetchone():
+                raise ValueError('Suppression engagée pour cette sauvegarde ; aucune nouvelle opération autorisée.')
             if idempotency_key:
                 existing = db.execute('SELECT * FROM jobs WHERE backup_id=? AND idempotency_key=?',
                                       (backup_id, idempotency_key)).fetchone()
