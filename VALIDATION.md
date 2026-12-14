@@ -1,4 +1,21 @@
-# Vérification de la version 1.0.1
+# Vérification de la version 1.0.2
+
+Vérifié le 14 décembre 2026 avec Docker Engine Linux sous WSL :
+
+- Suite Python complète : **58 tests réussis**.
+- Explorateur de stockage : **14 tests également réussis sous UID/GID 10001**.
+- Navigation JavaScript : **9 tests réussis**, incluant l’affichage NFS, l’échappement HTML,
+  la pagination et le refus de remplacer le dossier courant par une réponse réseau arrivée en retard.
+- Détection NFSv3/NFSv4, espaces échappés dans les chemins et sélection du montage le plus précis.
+- Métadonnées de fichiers, droits, liens symboliques non suivis, fichiers spéciaux non ouverts,
+  refus des traversées de répertoires, pagination et erreurs explicites de stockage indisponible.
+- L’inventaire des montages lit la table du noyau et les statistiques déjà mesurées par le worker :
+  il n’effectue aucune traversée supplémentaire du NAS.
+
+Ces tests utilisent des répertoires temporaires et des tables de montages NFS simulées ; ils ne
+contactent pas le NAS de l’utilisateur. Le nouveau parcours n’ajoute aucune opération d’écriture.
+
+## Vérification de la version 1.0.1
 
 Vérifié le 7 décembre 2026 avec Docker Engine Linux sous WSL :
 

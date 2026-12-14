@@ -5,6 +5,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;
 const state = {servers: [], keys: [], backups: [], audit: [], engines: [], jobs: [], snapshots: [], copies: [], status: {}, notifications:{deliveries:[]}};
 let editing = null;
 let restoreState = null;
+const storageBrowser = {path:'',next:null,loaded:false,controller:null,request:0};
 const bytes = value => { const units=['o','Kio','Mio','Gio','Tio']; let size=Number(value || 0),i=0; while(size>=1024 && i<units.length-1){size/=1024;i++;} return `${new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}).format(size)} ${units[i]}`; };
 
 async function api(path, options = {}) {
@@ -138,7 +139,8 @@ function openEditor(kind, id) {
 function changeView(name) {
   document.querySelectorAll('.view').forEach(v => {v.hidden = v.id !== name;});
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
-  $('#breadcrumb').textContent = ({overview:'Vue d’ensemble',backups:'Sauvegardes',servers:'Serveurs',keys:'Clés SSH',audit:'Activité',jobs:'Exécutions',snapshots:'Versions',database:'Protection SQLite',notifications:'Notifications'})[name];
+  $('#breadcrumb').textContent = ({overview:'Vue d’ensemble',backups:'Sauvegardes',servers:'Serveurs',keys:'Clés SSH',audit:'Activité',jobs:'Exécutions',snapshots:'Versions',storage:'Stockage',database:'Protection SQLite',notifications:'Notifications'})[name];
+  if(name === 'storage' && !storageBrowser.loaded && !storageBrowser.controller) loadStorage();
 }
 
 function clearEditor() {
@@ -187,6 +189,9 @@ document.addEventListener('click', async event => {
     if (button.hasAttribute('data-database-copy')) {await api('/database-backups',{method:'POST'}); notice('Copie SQLite ajoutée à la file.',true); await refresh();}
     if (button.dataset.browse) await browseSnapshot(button.dataset.browse,button.dataset.path || '');
     if (button.dataset.view) changeView(button.dataset.view);
+    if (button.hasAttribute('data-storage-open')) await loadStorage(button.dataset.storageOpen);
+    if (button.hasAttribute('data-storage-refresh')) await loadStorage(storageBrowser.path);
+    if (button.hasAttribute('data-storage-more')) await loadStorage(storageBrowser.path,true);
     if (button.dataset.new) openEditor(button.dataset.new);
     if (button.dataset.edit) openEditor(button.dataset.edit,button.dataset.id);
     if (button.hasAttribute('data-close')) clearEditor();
@@ -312,4 +317,64 @@ function renderRestore() {
   }
   $('#restore-confirm').hidden=job.state!=='succeeded';$('#restore-confirm').disabled=false;
   $('#restore-status').textContent=job.state==='succeeded' ? `Destination : ${result.login}@${result.server}:${result.destination}\n${result.files} fichier(s) · ${bytes(result.bytes)}\n${result.overwrite ? 'ÉCRASEMENT AUTORISÉ des fichiers concernés.' : 'Aucun écrasement : nouvelle destination uniquement.'}\nAperçu valable 15 minutes.\n\n${result.preview.join('\n')}${result.truncated ? '\n…' : ''}` : `${jobState(job.state)}${job.error ? ' : '+job.error : ''}`;
+}
+
+function renderStorageMount(info) {
+  const mount=info.mount;
+  const nfs=mount && ['nfs','nfs4'].includes(mount.filesystem);
+  const usage=info.usage;
+  const capacity=usage ? `${bytes(usage.filesystem_free_bytes)} libres sur ${bytes(usage.filesystem_total_bytes)} · ${usage.filesystem_used_percent} % utilisés` : 'Mesure du worker en attente';
+  const details=[['Type',mount ? `${nfs ? 'NFS' : mount.filesystem}${mount.nfs_version ? ' · version '+mount.nfs_version : ''}` : 'Montage non identifié'],
+    ['Source / export',mount?.source || 'Indisponible'],['Point de montage',mount?.mountpoint || 'Indisponible'],
+    ['Dossier TARDIS',info.root],['Espace du système de fichiers',capacity]];
+  $('#storage-mount').innerHTML=`<h3>${nfs ? 'Stockage NFS' : 'Stockage des sauvegardes'}</h3><dl class="storage-detail">${details.map(([label,value]) => `<dt>${esc(label)}</dt><dd><code>${esc(value)}</code></dd>`).join('')}</dl>${usage?.measured_at ? `<p>Mesure du worker : ${esc(new Date(usage.measured_at).toLocaleString('fr-FR'))}</p>` : ''}<p>${mount?.read_only ? 'Volume monté en lecture seule pour le service Web.' : 'Exploration en lecture seule.'}</p>`;
+}
+
+function renderStorageBreadcrumbs(path) {
+  const parts=path.split('/').filter(Boolean);
+  $('#storage-breadcrumbs').innerHTML=`<button data-storage-open="">Racine du stockage</button>`+parts.map((part,index) => `<button data-storage-open="${esc(parts.slice(0,index+1).join('/'))}">${esc(part)}</button>`).join('');
+}
+
+function storageRows(entries) {
+  return entries.map(entry => {
+    const directory=entry.kind==='directory';
+    const label=esc(entry.backup?.name || entry.name);
+    const name=directory ? `<button data-storage-open="${esc(entry.path)}">▸ ${label}</button>` : label;
+    const detail=entry.backup ? `<small><code>${esc(entry.name)}</code>${entry.backup.created_at ? ' · '+esc(new Date(entry.backup.created_at).toLocaleString('fr-FR')) : ''}</small>` : '';
+    const kind=entry.kind==='symlink' ? '<small>Lien symbolique · non suivi</small>' : entry.kind==='special' ? '<small>Fichier spécial · non ouvert</small>' : '';
+    return `<tr><td>${name}${detail}${kind}</td><td>${entry.bytes === null ? '—' : bytes(entry.bytes)}</td><td>${esc(new Date(entry.modified_at).toLocaleString('fr-FR'))}</td><td><code>${esc(entry.permissions)} · ${entry.uid}:${entry.gid}</code></td></tr>`;
+  }).join('');
+}
+
+async function loadStorage(path='',append=false) {
+  if(append && !storageBrowser.next)return;
+  storageBrowser.controller?.abort();
+  const controller=new AbortController();
+  const request=++storageBrowser.request;
+  storageBrowser.controller=controller;
+  storageBrowser.path=path;
+  $('#storage-more').disabled=true;
+  $('#storage-browser-status').textContent='Lecture du stockage…';
+  if(!append){$('#storage-files').innerHTML='';$('#storage-more').hidden=true;renderStorageBreadcrumbs(path);}
+  const timer=setTimeout(() => controller.abort(),15000);
+  try {
+    if(!append)renderStorageMount(await api('/storage',{signal:controller.signal}));
+    const query=new URLSearchParams({path});
+    if(append)query.set('after',storageBrowser.next);
+    const listing=await api('/storage/files?'+query,{signal:controller.signal});
+    if(request!==storageBrowser.request)return;
+    storageBrowser.path=listing.path;storageBrowser.next=listing.next_after;storageBrowser.loaded=true;
+    renderStorageBreadcrumbs(listing.path);
+    const rows=storageRows(listing.entries);
+    if(append)$('#storage-files').insertAdjacentHTML('beforeend',rows);
+    else $('#storage-files').innerHTML=rows || '<tr><td colspan="4">Ce dossier est vide.</td></tr>';
+    $('#storage-more').hidden=!listing.next_after;
+    $('#storage-browser-status').textContent=listing.next_after ? 'Une partie du dossier est affichée. Utilisez « Afficher la suite » pour continuer.' : 'Lecture terminée · aucun fichier modifié.';
+  } catch(error) {
+    if(request!==storageBrowser.request)return;
+    $('#storage-browser-status').textContent=error.name==='AbortError' ? 'Lecture trop longue : vérifier le NAS et son montage, puis actualiser.' : error.message;
+  } finally {
+    clearTimeout(timer);
+    if(request===storageBrowser.request){storageBrowser.controller=null;$('#storage-more').disabled=false;}
+  }
 }

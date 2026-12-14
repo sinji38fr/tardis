@@ -15,6 +15,7 @@ from .queue import enqueue, public_job
 from .ssh import public_metadata, scan_host
 from .store import now
 from .operations_api import install_operations
+from .storage_api import install_storage
 
 
 def runtime_status(store, settings):
@@ -32,6 +33,7 @@ def runtime_status(store, settings):
 def install_runtime(api, settings):
     registry = default_registry()
     install_operations(api,settings)
+    install_storage(api,settings)
 
     def store():
         return api.state.store

@@ -11,7 +11,7 @@ Pour stocker les versions sur un NAS tout en gardant SQLite locale : [configurat
 Docker Engine et Docker Compose sont nécessaires. Les images sont prévues pour Linux amd64 et arm64.
 
 ```sh
-git clone --branch v1.0.1 https://github.com/sinji38fr/tardis.git
+git clone --branch v1.0.2 https://github.com/sinji38fr/tardis.git
 cd tardis
 cp .env.example .env
 docker compose pull
@@ -26,7 +26,7 @@ Pour accéder à l’installation depuis un autre poste, modifier `.env` avant l
 TARDIS_PUBLIC_URL=http://adresse-du-serveur:8088
 TARDIS_BIND_ADDRESS=0.0.0.0
 TARDIS_PORT=8088
-TARDIS_IMAGE=shinji38fr/tardis:1.0.1
+TARDIS_IMAGE=shinji38fr/tardis:1.0.2
 ```
 
 Un sous-chemin fonctionne aussi, par exemple `https://outils.example/tardis`. Le reverse proxy doit transmettre le préfixe `/tardis` complet, sans le retirer. Le DNS, le certificat et le proxy sont configurés séparément. Le port interne reste 8000.
@@ -46,6 +46,7 @@ L’application n’intègre pas d’authentification : les personnes qui peuven
 - Restauration sur le serveur avec aperçu et confirmation ; aucun écrasement par défaut.
 - Références SHA256 et vérification de contenu à la demande.
 - Statistiques physiques tenant compte des fichiers partagés par liens physiques.
+- Vue Stockage : montage local/NFS, source de l’export, espace disponible et explorateur en lecture seule.
 - Copies SQLite cohérentes au démarrage puis chaque heure, intégrité vérifiée et rétention.
 - Webhooks avec signature HMAC facultative, file persistante et réessais.
 - API documentée dans `/docs` et schéma `/openapi.json`.
@@ -77,6 +78,25 @@ un second disque ou les snapshots Btrfs éventuels ne sont pas supprimés.
 
 API : `DELETE /api/v1/backups/{id}` avec l’en-tête `X-Tardis-Request: 1` renvoie une opération `202`.
 Cette suppression est irréversible dès sa confirmation et ne peut pas être annulée.
+
+## Voir le stockage et le montage NFS
+
+La vue **Stockage** indique le système de fichiers réellement monté dans le conteneur Web,
+sa source (par exemple `192.0.2.1:/mnt/sda2`), son point de montage et le dossier utilisé par TARDIS.
+L’espace libre affiché provient de la dernière mesure datée du worker, sans rescanner le NAS à
+chaque ouverture. Un montage déclaré ne garantit pas que le serveur NFS répond actuellement.
+
+L’explorateur parcourt uniquement `TARDIS_BACKUP_DIR`, en lecture seule : tailles des fichiers,
+dates, droits et UID/GID. Les dossiers UUID de `snapshots` et `work` sont accompagnés du nom
+de la sauvegarde. Les gros dossiers sont paginés (200 entrées par page), les liens symboliques
+ne sont pas suivis, et les fichiers ne sont ni ouverts ni modifiés. Pour télécharger ou restaurer,
+utiliser **Versions**. La vue ne donne pas accès au coffre privé ni au système complet de l’hôte.
+
+Un volume NFS géré par Docker peut ne pas apparaître dans le `df` exécuté sur l’hôte. Vérifier
+le montage affiché dans **Stockage** et garder le profil Compose NFS activé.
+
+API : `GET /api/v1/storage`, `GET /api/v1/storage/files?path=work&limit=200`.
+La page suivante utilise le curseur `after` renvoyé dans `next_after`.
 
 ## Protection de SQLite
 

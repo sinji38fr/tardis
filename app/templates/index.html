@@ -19,11 +19,12 @@
     <button data-view="keys">Clés SSH <span id="nav-keys">0</span></button>
     <button data-view="jobs">Exécutions</button>
     <button data-view="snapshots">Versions</button>
+    <button data-view="storage">Stockage</button>
     <button data-view="database">Protection SQLite</button>
     <button data-view="notifications">Notifications</button>
     <button data-view="audit">Activité</button>
   </nav>
-  <div class="sidebar-foot"><span class="dot"></span> TARDIS <small>Version 1.0 · Sauvegardes</small></div>
+  <div class="sidebar-foot"><span class="dot"></span> TARDIS <small>Version 1.0.2 · Sauvegardes</small></div>
 </aside>
 <main>
   <header><span>Infrastructure / <strong id="breadcrumb">Vue d’ensemble</strong></span><a href="{{ prefix }}/docs" target="_blank" rel="noopener">API REST ↗</a></header>
@@ -44,6 +45,16 @@
   <section id="jobs" class="view" hidden><div class="page-title"><div><p class="eyebrow">OPÉRATIONS</p><h1>Exécutions</h1><p class="muted">Collectes, tests SSH et résultats persistants.</p></div></div><div id="jobs-list"></div></section>
   <section id="snapshots" class="view" hidden><div class="page-title"><div><p class="eyebrow">HISTORIQUE DES DONNÉES</p><h1>Versions</h1><p class="muted">Explorez une version réussie et récupérez un fichier.</p></div></div><div id="snapshot-list"></div></section>
   <section id="database" class="view" hidden><div class="page-title"><div><p class="eyebrow">PROTECTION DE TARDIS</p><h1>Copies SQLite</h1><p class="muted">Copies cohérentes à chaud, vérifiées et conservées dans un volume distinct.</p></div><button class="primary" data-database-copy>Créer une copie maintenant</button></div><div id="copy-list" class="list"></div></section>
+  <section id="storage" class="view" hidden>
+    <div class="page-title"><div><p class="eyebrow">FICHIERS ET MONTAGES</p><h1>Stockage</h1><p class="muted">Le stockage des sauvegardes vu par TARDIS. Exploration en lecture seule.</p></div><button data-storage-refresh>Actualiser</button></div>
+    <div id="storage-mount" class="card"><p>Chargement du montage…</p></div>
+    <p class="muted">Un volume NFS géré par Docker peut ne pas apparaître dans le <code>df</code> du serveur hôte. Le chemin ci-dessous est celui utilisé par TARDIS.</p>
+    <nav id="storage-breadcrumbs" aria-label="Chemin dans le stockage" class="storage-breadcrumbs"></nav>
+    <p id="storage-browser-status" role="status" aria-live="polite"></p>
+    <div class="storage-table-wrap"><table class="storage-table"><thead><tr><th>Nom</th><th>Taille</th><th>Modification</th><th>Droits · UID:GID</th></tr></thead><tbody id="storage-files"></tbody></table></div>
+    <button id="storage-more" data-storage-more hidden>Afficher la suite</button>
+    <p class="muted">Les dossiers de versions et de cache gardent leurs identifiants physiques ; le nom de la sauvegarde est affiché à côté. Pour récupérer un fichier, utilisez la vue Versions.</p>
+  </section>
   <section id="notifications" class="view" hidden><div class="page-title"><div><p class="eyebrow">ÉVÉNEMENTS</p><h1>Notifications</h1><p id="notification-status" class="muted"></p></div></div><div id="notification-list"></div></section>
 </main>
 <dialog id="editor"><form id="editor-form"><div class="dialog-head"><h2 id="editor-title"></h2><button type="button" class="close" data-close aria-label="Fermer">×</button></div><div id="editor-fields"></div><p id="form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" data-close>Annuler</button><button type="submit" class="primary" id="save">Enregistrer</button></div></form></dialog>

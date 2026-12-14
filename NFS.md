@@ -1,6 +1,11 @@
 # Stockage NAS pour TARDIS
 
-Ce profil est compatible avec les images 1.0.0 et 1.0.1 et Docker Engine sous Linux. Il utilise un export NFS pour les fichiers sauvegardés ; SQLite, ses copies automatiques et le coffre privé restent dans leurs volumes locaux. Aucune modification du firmware NAS n’est effectuée.
+Ce profil est compatible avec les images 1.0.x et Docker Engine sous Linux. Il utilise un export NFS pour les fichiers sauvegardés ; SQLite, ses copies automatiques et le coffre privé restent dans leurs volumes locaux. Aucune modification du firmware NAS n’est effectuée.
+
+Depuis TARDIS 1.0.2, la vue **Stockage** affiche le montage vu par le service Web (type NFS,
+source de l’export et point de montage) et permet de parcourir les fichiers de TARDIS en lecture seule.
+Ce montage Docker ne doit pas être confondu avec un montage de test fait manuellement sous `/mnt`
+sur l’hôte. La vue **Versions** reste destinée aux téléchargements et restaurations.
 
 ## Préparer le NAS
 

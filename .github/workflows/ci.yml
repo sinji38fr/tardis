@@ -17,7 +17,7 @@ jobs:
       - name: Frontend navigation
         run: |
           node --check app/static/app.js
-          node --test tests/snapshot-paths.test.cjs
+          node --test tests/snapshot-paths.test.cjs tests/storage-browser.test.cjs
       - name: Installation manifest
         run: |
           docker compose config --quiet

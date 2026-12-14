@@ -42,7 +42,7 @@ def create_app(settings=None):
         application.state.vault = PublicVault(settings.public_directory)
         yield
 
-    api = FastAPI(title='TARDIS', version='1.0.1', lifespan=lifespan)
+    api = FastAPI(title='TARDIS', version='1.0.2', lifespan=lifespan)
     api.state.settings = settings
     templates = Jinja2Templates(directory=ASSETS / 'templates')
     api.mount('/static', StaticFiles(directory=ASSETS / 'static'), name='static')
@@ -101,7 +101,7 @@ def create_app(settings=None):
     def health():
         with store().connect() as db:
             db.execute('SELECT 1').fetchone()
-        return {'status': 'ok', 'version': '1.0.1'}
+        return {'status': 'ok', 'version': '1.0.2'}
 
     @api.get('/', response_class=HTMLResponse)
     def home(request: Request):
@@ -113,7 +113,7 @@ def create_app(settings=None):
         with store().connect() as db:
             counts = {table: db.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
                       for table in ('servers', 'backups', 'ssh_keys')}
-        return {'version': '1.0.1', 'public_url': settings.public_url, 'authentication': 'none',
+        return {'version': '1.0.2', 'public_url': settings.public_url, 'authentication': 'none',
                 'counts': counts, 'capabilities': {'configuration': True, 'backup_execution': True,
                                                  'ssh_test': True, 'restore': 'preview_and_remote', 'checksums': True},
                 **runtime_status(store(), settings)}
