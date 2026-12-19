@@ -2,31 +2,51 @@ name: Publish Docker image
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+    paths-ignore:
+      - "VERSION"
+      - ".github/workflows/docker-publish.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: docker-publish
+  cancel-in-progress: false
 
 jobs:
   publish:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
 
-      - name: Resolve version
+      - name: Bump version
         id: version
         run: |
+          CURRENT="$(tr -d '[:space:]' < VERSION)"
           if [ "${{ github.ref_type }}" = "tag" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
+            if [ "$VERSION" != "$CURRENT" ]; then
+              echo "Tag version $VERSION does not match VERSION file $CURRENT" >&2
+              exit 1
+            fi
           else
-            VERSION="$(tr -d '[:space:]' < VERSION)"
-          fi
-          FILE_VERSION="$(tr -d '[:space:]' < VERSION)"
-          if [ "$VERSION" != "$FILE_VERSION" ]; then
-            echo "Tag version $VERSION does not match VERSION file $FILE_VERSION" >&2
-            exit 1
+            VERSION="$(echo "$CURRENT" | awk -F. 'BEGIN{OFS="."} {i=NF; $i=$i+1; while(i>1 && $i>99){$i=0; i--; $i=$i+1} print}')"
+            echo "$VERSION" > VERSION
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add VERSION
+            git commit -m "Bump version to $VERSION [skip ci]"
+            git tag "v$VERSION"
+            git push origin "HEAD:${{ github.ref_name }}" "v$VERSION"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
