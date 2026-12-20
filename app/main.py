@@ -131,7 +131,7 @@ def create_app(settings=None):
     @api.get('/', response_class=HTMLResponse)
     def home(request: Request):
         return templates.TemplateResponse(request=request, name='index.html',
-                                          context={'prefix': settings.prefix, 'public_url': settings.public_url,
+                                          context={'prefix': settings.prefix, 'public_url': settings.display_url,
                                                    'version': APP_VERSION})
 
     @api.get('/api/v1/status')
@@ -139,7 +139,7 @@ def create_app(settings=None):
         with store().connect() as db:
             counts = {table: db.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
                       for table in ('servers', 'backups', 'ssh_keys')}
-        return {'name': APP_NAME, 'version': APP_VERSION, 'public_url': settings.public_url, 'authentication': 'none',
+        return {'name': APP_NAME, 'version': APP_VERSION, 'public_url': settings.display_url, 'prefix': settings.prefix, 'authentication': 'none',
                 'counts': counts, 'capabilities': {'configuration': True, 'backup_execution': True,
                                                  'ssh_test': True, 'restore': 'preview_and_remote', 'checksums': True},
                 **runtime_status(store(), settings)}
