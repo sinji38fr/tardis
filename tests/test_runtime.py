@@ -81,17 +81,21 @@ LogLevel ERROR
         process.terminate(); process.wait(timeout=5); log.close()
 
 
-def setup_backup(client, remote, folders, **extra):
-    server = client.post('/api/v1/servers',headers=HEADERS,json={'name':'Isolé','host':remote['host'],'port':remote['port']}).json()
-    key = client.post('/api/v1/keys',headers=HEADERS,json={'name':'Isolée','private_key':remote['private']}).json()
-    scan = client.get(f"/api/v1/servers/{server['id']}/host-key")
+def setup_backup(client, remote, folders, prefix='', **extra):
+    created = client.post(prefix+'/api/v1/servers',headers=HEADERS,json={'name':'Isolé','host':remote['host'],'port':remote['port']})
+    assert created.status_code == 201,created.text
+    server = created.json()
+    imported = client.post(prefix+'/api/v1/keys',headers=HEADERS,json={'name':'Isolée','private_key':remote['private']})
+    assert imported.status_code == 201,imported.text
+    key = imported.json()
+    scan = client.get(f"{prefix}/api/v1/servers/{server['id']}/host-key")
     assert scan.status_code == 200,scan.text
     public = next(k for k in scan.json() if k['public_key'].startswith('ssh-ed25519'))
-    approval = client.post(f"/api/v1/servers/{server['id']}/host-key",headers=HEADERS,json=public)
+    approval = client.post(f"{prefix}/api/v1/servers/{server['id']}/host-key",headers=HEADERS,json=public)
     assert approval.status_code == 200,approval.text
     payload = {'name':'Test réel','server_id':server['id'],'key_id':key['id'],'login':'root',
                'folders':[str(f) for f in folders],'schedule':'23:59',**extra}
-    result = client.post('/api/v1/backups',headers=HEADERS,json=payload)
+    result = client.post(prefix+'/api/v1/backups',headers=HEADERS,json=payload)
     assert result.status_code == 201,result.text
     return result.json(), payload
 
@@ -324,18 +328,22 @@ def test_actual_collection_under_production_unprivileged_uid(ssh_server):
         settings=Settings('http://testserver',root/'data',root/'secrets',root/'backups',root/'copies')
         source=root/'source';source.mkdir();(source/'proof.txt').write_text('unprivileged worker')
         with TestClient(create_app(settings)) as client:
-            backup,_=setup_backup(client,ssh_server,[source])
-            queued=client.post('/api/v1/backups/'+backup['id']+'/run',headers=HEADERS,json={}).json()
+            # No configured_prefix here: production defaults to /tardis.
+            assert settings.prefix == '/tardis'
+            backup,_=setup_backup(client,ssh_server,[source],prefix=settings.prefix)
+            queued_response=client.post(settings.prefix+'/api/v1/backups/'+backup['id']+'/run',headers=HEADERS,json={})
+            assert queued_response.status_code == 202,queued_response.text
+            queued=queued_response.json()
             for path in [root,*root.rglob('*')]:
                 os.chown(path,10001,10001)
             env={**os.environ,'TARDIS_PUBLIC_URL':'http://testserver','TARDIS_DATA_DIR':str(settings.data_dir),
                  'TARDIS_SECRET_DIR':str(settings.secret_dir),'TARDIS_BACKUP_DIR':str(settings.backup_dir),
-                 'TARDIS_DATABASE_BACKUP_DIR':str(settings.database_backup_dir)}
+                 'TARDIS_DATABASE_BACKUP_DIR':str(settings.database_backup_dir),'TARDIS_PREFIX':settings.prefix}
             result=subprocess.run(['runuser','-u','tardis','--','python','-c',
                 'from app.worker import Worker; w=Worker(); w.acquire(); w.execute(w.claim()); w.close()'],
                 env=env,capture_output=True,timeout=30)
             assert result.returncode==0,result.stderr.decode()
-            job=client.get('/api/v1/jobs/'+queued['id']).json()
+            job=client.get(settings.prefix+'/api/v1/jobs/'+queued['id']).json()
             assert job['state']=='succeeded',job['log']
             assert next((settings.backup_dir/'snapshots'/job['id']).rglob('proof.txt')).read_text()=='unprivileged worker'
 
