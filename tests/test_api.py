@@ -15,7 +15,7 @@ HEADERS = {'X-Tardis-Request': '1'}
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings('http://testserver', tmp_path / 'data', tmp_path / 'secrets', tmp_path/'backups', tmp_path/'database-backups')
+    return Settings('http://testserver', tmp_path / 'data', tmp_path / 'secrets', tmp_path/'backups', tmp_path/'database-backups', configured_prefix='')
 
 
 @pytest.fixture
@@ -176,3 +176,40 @@ def test_unique_names_and_reference_validation(client):
     assert client.post('/api/v1/servers',headers=HEADERS,json={'name':'SERVEUR TEST','host':'other.local'}).status_code == 409
     assert client.post('/api/v1/backups',headers=HEADERS,json=backup(server,{'id':'missing'})).status_code == 404
     assert client.get('/api/v1/backups/unknown/revisions').status_code == 404
+
+
+def test_default_prefix_is_tardis_and_root_redirects(tmp_path):
+    settings = Settings('http://testserver', tmp_path/'data', tmp_path/'secrets',
+                        tmp_path/'backups', tmp_path/'database-backups')
+    assert settings.prefix == '/tardis'
+    with TestClient(create_app(settings)) as client:
+        root = client.get('/', follow_redirects=False)
+        assert root.status_code == 302
+        assert root.headers['location'] == '/tardis/'
+        assert client.get('/tardis/').status_code == 200
+        info = client.get('/tardis/api/v1/info').json()
+        assert info['name'] == 'tardis'
+        assert client.get('/tardis/health').json()['version'] == info['version']
+
+
+def test_prefix_from_public_url_keeps_existing_deployments(tmp_path):
+    settings = Settings('https://oliviermollier.freeboxos.fr/tardis', tmp_path/'data',
+                        tmp_path/'secrets', tmp_path/'backups', tmp_path/'database-backups')
+    assert settings.prefix == '/tardis'
+    assert settings.display_url == 'https://oliviermollier.freeboxos.fr/tardis'
+    with TestClient(create_app(settings), base_url='https://oliviermollier.freeboxos.fr') as client:
+        assert client.get('/', follow_redirects=False).headers['location'] == '/tardis/'
+        assert client.get('/tardis/').status_code == 200
+        assert client.get('/tardis/api/v1/info').json()['name'] == 'tardis'
+
+
+def test_tardis_prefix_env_overrides_and_can_disable(tmp_path, monkeypatch):
+    monkeypatch.setenv('TARDIS_PUBLIC_URL', 'https://backup.example/tardis')
+    monkeypatch.setenv('TARDIS_PREFIX', '/archive')
+    monkeypatch.setenv('TARDIS_DATA_DIR', str(tmp_path/'data'))
+    monkeypatch.setenv('TARDIS_SECRET_DIR', str(tmp_path/'secrets'))
+    assert Settings.from_env().prefix == '/archive'
+    monkeypatch.setenv('TARDIS_PREFIX', '')
+    assert Settings.from_env().prefix == ''
+    monkeypatch.delenv('TARDIS_PREFIX')
+    assert Settings.from_env().prefix == '/tardis'
