@@ -53,6 +53,10 @@ def test_no_login_and_honest_capabilities(client):
     assert status['authentication'] == 'none'
     assert status['capabilities']['backup_execution'] is True
     assert client.get('/healthz').json()['status'] == 'ok'
+    info = client.get('/api/v1/info').json()
+    assert info['name'] == 'tardis'
+    assert info['version'] == status['version']
+    assert len(info['version'].split('.')) == 3
 
 
 def test_backups_have_independent_logins_keys_folders_and_revisions(client):
@@ -142,6 +146,19 @@ def test_subpath_assets_routes_and_configured_url(tmp_path):
         assert client.get('/tardis/api/v1/status').status_code == 200
         assert client.get('/tardis/openapi.json').status_code == 200
         assert client.get('/healthz').status_code == 200
+        root = client.get('/', follow_redirects=False)
+        assert root.status_code == 302
+        assert root.headers['location'] == '/tardis/'
+        bare = client.get('/tardis', follow_redirects=False)
+        assert bare.status_code == 302
+        assert bare.headers['location'] == '/tardis/'
+        info = client.get('/tardis/api/v1/info').json()
+        assert info['name'] == 'tardis'
+        assert len(info['version'].split('.')) == 3
+        health = client.get('/tardis/healthz').json()
+        assert client.get('/tardis/health').json() == health
+        assert health['name'] == 'tardis'
+        assert health['version'] == info['version']
         assert client.post('/tardis/api/v1/servers',headers={**HEADERS,'Origin':'https://backup.example'},
                            json={'name':'test','host':'192.0.2.1'}).status_code == 201
 
