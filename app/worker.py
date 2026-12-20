@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 from .config import Settings
 from .engines import CaptureContext, default_registry
+from .locking import open_lock_file
 from .maintenance import backup_database, database_copies
 from .queue import enqueue
 from .ssh import ssh_options, known_host_line
@@ -59,7 +60,7 @@ class Worker:
         self.lock = None
 
     def acquire(self):
-        self.lock = open(self.settings.data_dir / 'worker.lock', 'a+')
+        self.lock = open_lock_file(self.settings.data_dir / 'worker.lock')
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

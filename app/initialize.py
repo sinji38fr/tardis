@@ -5,13 +5,13 @@ import os
 from cryptography.hazmat.primitives import serialization
 
 from .config import Settings
+from .locking import open_lock_file
 from .store import Store
 from .vault import Vault, PublicVault, PREFIX
 
 
 def initialize(settings):
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    with open(settings.data_dir/'initialize.lock','a+') as lock:
+    with open_lock_file(settings.data_dir/'initialize.lock') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         store = Store(settings.data_dir/'tardis.db',settings.database_backup_dir)
         with store.connect() as db:
