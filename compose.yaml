@@ -21,7 +21,8 @@ services:
     restart: unless-stopped
     init: true
     environment:
-      TARDIS_PUBLIC_URL: ${TARDIS_PUBLIC_URL:-http://localhost:8088}
+      TARDIS_PUBLIC_URL: ${TARDIS_PUBLIC_URL:-http://localhost:8088/tardis}
+      TARDIS_PREFIX: ${TARDIS_PREFIX:-/tardis}
       TARDIS_DATA_DIR: /data
       TARDIS_PUBLIC_KEY_DIR: /public-keys
       TARDIS_AUTO_INITIALIZE: "0"
@@ -59,7 +60,8 @@ services:
       web:
         condition: service_healthy
     environment:
-      TARDIS_PUBLIC_URL: ${TARDIS_PUBLIC_URL:-http://localhost:8088}
+      TARDIS_PUBLIC_URL: ${TARDIS_PUBLIC_URL:-http://localhost:8088/tardis}
+      TARDIS_PREFIX: ${TARDIS_PREFIX:-/tardis}
       TARDIS_DATA_DIR: /data
       TARDIS_SECRET_DIR: /secrets
       TARDIS_PUBLIC_KEY_DIR: /public-keys
