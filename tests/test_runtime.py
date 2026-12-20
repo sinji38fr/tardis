@@ -30,7 +30,7 @@ HEADERS = {'X-Tardis-Request':'1'}
 
 @pytest.fixture
 def environment(tmp_path):
-    settings = Settings('http://testserver',tmp_path/'data',tmp_path/'secrets',tmp_path/'backups',tmp_path/'database-backups')
+    settings = Settings('http://testserver',tmp_path/'data',tmp_path/'secrets',tmp_path/'backups',tmp_path/'database-backups',configured_prefix='')
     with TestClient(create_app(settings)) as client:
         yield settings, client
 
