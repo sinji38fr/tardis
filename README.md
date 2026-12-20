@@ -18,20 +18,23 @@ docker compose pull
 docker compose up -d
 ```
 
-Ouvrir **http://localhost:8088**. L’interface s’ouvre directement, sans fenêtre de connexion.
+Ouvrir **http://localhost:8088/tardis/** (la racine `/` y redirige). L’interface s’ouvre directement, sans fenêtre de connexion.
 
 Pour accéder à l’installation depuis un autre poste, modifier `.env` avant le démarrage :
 
 ```dotenv
-TARDIS_PUBLIC_URL=http://adresse-du-serveur:8088
+TARDIS_PUBLIC_URL=http://adresse-du-serveur:8088/tardis
+TARDIS_PREFIX=/tardis
 TARDIS_BIND_ADDRESS=0.0.0.0
 TARDIS_PORT=8088
 TARDIS_IMAGE=shinji38fr/tardis:latest
 ```
 
-Un sous-chemin fonctionne aussi, par exemple `https://outils.example/tardis`. Le reverse proxy doit transmettre le préfixe `/tardis` complet, sans le retirer. Le DNS, le certificat et le proxy sont configurés séparément. Le port interne reste 8000.
+Le préfixe d’URI se règle comme sur les autres projets, avec `TARDIS_PREFIX` (défaut `/tardis`, vide ou `/` pour aucun préfixe). `GET /` redirige en 302 vers `<préfixe>/`. Un reverse proxy doit transmettre le préfixe complet, sans le retirer ; le DNS, le certificat et le proxy sont configurés séparément. Le port interne reste 8000.
 
-Avec un sous-chemin configuré, `GET /` redirige en 302 vers ce sous-chemin (par exemple `/tardis/`). Pour la supervision HTTP, `GET /tardis/api/v1/info` (ou `/api/v1/info` sans sous-chemin) renvoie l'identité en JSON : `{"name": "tardis", "version": "x.y.z", "status": "ok"}` ; `/healthz` donne les mêmes nom et version.
+`TARDIS_PUBLIC_URL` reste l’adresse externe de l’instance : elle sert à autoriser l’hôte et l’origine des requêtes du navigateur, et à afficher l’adresse de l’instance. Sans `TARDIS_PREFIX`, son chemin est repris comme préfixe (compatibilité avec les installations existantes, par exemple `https://outils.example/tardis`), sinon le défaut `/tardis` s’applique.
+
+Pour la supervision HTTP, `GET /tardis/api/v1/info` renvoie l’identité en JSON : `{"name": "tardis", "version": "x.y.z", "status": "ok"}` ; `/tardis/health` et `/tardis/healthz` donnent les mêmes nom et version.
 
 L’application n’intègre pas d’authentification : les personnes qui peuvent joindre l’instance peuvent l’administrer. Le port est limité à `127.0.0.1` par défaut.
 
