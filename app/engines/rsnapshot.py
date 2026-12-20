@@ -51,6 +51,14 @@ class RsnapshotEngine:
         context.run(base + ['configtest'])
         context.run(base + ['sync'])
         # A non-zero sync (including rsync partial transfer) never reaches rotation.
+        # Rotation starts with rm -rf of the oldest retained tree (daily.1).
+        # rsync -a preserved source permissions, so read-only directories in
+        # that tree make the deletion fail with Permission denied and block
+        # every later backup. Make its directories owner-writable first;
+        # files are untouched, so hard-linked retained versions keep their
+        # metadata. This also unblocks a tree already stuck by a past failure.
+        from ..storage import make_directories_writable
+        make_directories_writable(snapshot_root / 'daily.1')
         context.run(base + ['daily'])
         complete = snapshot_root / 'daily.0'
         if not all((complete / f'folder-{i}').is_dir() for i in range(len(config['folders']))):
