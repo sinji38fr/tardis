@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -20,6 +20,25 @@ from .runtime_api import install_runtime, runtime_status
 from .deletion import request_deletion
 
 ASSETS = Path(__file__).parent
+APP_NAME = 'tardis'
+
+
+def _app_version():
+    # VERSION sits at the repository root in development and next to the
+    # app package in the Docker image; the publish workflow bumps it before
+    # building, so the running image reports its own published version.
+    for candidate in (ASSETS.parent / 'VERSION', ASSETS / 'VERSION'):
+        try:
+            version = candidate.read_text(encoding='utf-8').strip()
+        except OSError:
+            continue
+        if version:
+            return version
+    return '0.0.0'
+
+
+APP_VERSION = _app_version()
+
 KEY_COLUMNS = 'id,name,fingerprint,key_type,public_key,created_at'
 
 
@@ -42,7 +61,7 @@ def create_app(settings=None):
         application.state.vault = PublicVault(settings.public_directory)
         yield
 
-    api = FastAPI(title='TARDIS', version='1.0.2', lifespan=lifespan)
+    api = FastAPI(title='TARDIS', version=APP_VERSION, lifespan=lifespan)
     api.state.settings = settings
     templates = Jinja2Templates(directory=ASSETS / 'templates')
     api.mount('/static', StaticFiles(directory=ASSETS / 'static'), name='static')
@@ -98,22 +117,29 @@ def create_app(settings=None):
         return row
 
     @api.get('/healthz')
+    @api.get('/health')
     def health():
         with store().connect() as db:
             db.execute('SELECT 1').fetchone()
-        return {'status': 'ok', 'version': '1.0.2'}
+        return {'name': APP_NAME, 'status': 'ok', 'version': APP_VERSION}
+
+    @api.get('/api/v1/info')
+    def info():
+        # Identity for HTTP monitoring: which application, which version.
+        return {'name': APP_NAME, 'version': APP_VERSION, 'status': 'ok'}
 
     @api.get('/', response_class=HTMLResponse)
     def home(request: Request):
         return templates.TemplateResponse(request=request, name='index.html',
-                                          context={'prefix': settings.prefix, 'public_url': settings.public_url})
+                                          context={'prefix': settings.prefix, 'public_url': settings.public_url,
+                                                   'version': APP_VERSION})
 
     @api.get('/api/v1/status')
     def status():
         with store().connect() as db:
             counts = {table: db.execute(f'SELECT count(*) FROM {table}').fetchone()[0]
                       for table in ('servers', 'backups', 'ssh_keys')}
-        return {'version': '1.0.2', 'public_url': settings.public_url, 'authentication': 'none',
+        return {'name': APP_NAME, 'version': APP_VERSION, 'public_url': settings.public_url, 'authentication': 'none',
                 'counts': counts, 'capabilities': {'configuration': True, 'backup_execution': True,
                                                  'ssh_test': True, 'restore': 'preview_and_remote', 'checksums': True},
                 **runtime_status(store(), settings)}
@@ -282,8 +308,25 @@ def create_app(settings=None):
     outer.state = api.state
 
     @outer.get('/healthz')
+    @outer.get('/health')
     def outer_health():
         return health()
+
+    @outer.get('/', include_in_schema=False)
+    def outer_root(request: Request):
+        # With a configured prefix the interface lives under it; send the
+        # bare root there instead of answering 404.
+        target = settings.prefix + '/'
+        if request.url.query:
+            target += '?' + request.url.query
+        return RedirectResponse(target, status_code=302)
+
+    @outer.get(settings.prefix, include_in_schema=False)
+    def outer_prefix(request: Request):
+        target = settings.prefix + '/'
+        if request.url.query:
+            target += '?' + request.url.query
+        return RedirectResponse(target, status_code=302)
 
     outer.mount(settings.prefix, api)
     return outer
