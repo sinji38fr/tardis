@@ -23,7 +23,9 @@ def _repair_hint(path):
         'de données : docker compose run --rm --user 0:0 --cap-add CHOWN '
         '--cap-add DAC_OVERRIDE '
         '--entrypoint chown initialize -R 10001:10001 '
-        '/data /secrets /public-keys /database-backups'
+        '/data /secrets /public-keys /database-backups. '
+        'Vérifier aussi qu’aucun service ne force user: 0:0 : le '
+        'compose fixe user: "10001:10001" sur initialize, web et worker.'
     )
 
 

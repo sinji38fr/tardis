@@ -22,3 +22,9 @@ COPY requirements-dev.txt .
 RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY tests ./tests
 CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+
+# The default build target is the last stage: it must be runtime
+# (USER tardis, UID 10001), never the test stage above (USER root).
+# Publishing the test stage made every service run as UID 0, which
+# cap_drop: [ALL] then left unable to write into the 10001 volumes.
+FROM runtime

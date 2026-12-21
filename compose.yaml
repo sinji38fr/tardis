@@ -1,6 +1,7 @@
 services:
   initialize:
     image: ${TARDIS_IMAGE:-shinji38fr/tardis:latest}
+    user: "10001:10001"
     command: ["python", "-m", "app.initialize"]
     restart: "no"
     environment:
@@ -18,6 +19,7 @@ services:
     cap_drop: [ALL]
   web:
     image: ${TARDIS_IMAGE:-shinji38fr/tardis:latest}
+    user: "10001:10001"
     restart: unless-stopped
     init: true
     environment:
@@ -52,6 +54,7 @@ services:
         condition: service_completed_successfully
   worker:
     image: ${TARDIS_IMAGE:-shinji38fr/tardis:latest}
+    user: "10001:10001"
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     init: true

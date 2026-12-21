@@ -6,6 +6,7 @@ from cryptography.hazmat.primitives import serialization
 
 from .config import Settings
 from .locking import open_lock_file
+from .privileges import drop_to_service_user
 from .store import Store
 from .vault import Vault, PublicVault, PREFIX
 
@@ -39,4 +40,5 @@ def initialize(settings):
 
 
 if __name__ == '__main__':
+    drop_to_service_user()
     initialize(Settings.from_env())
