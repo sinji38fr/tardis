@@ -17,7 +17,11 @@ def _repair_hint(path):
     return (
         f'Verrou {path} inaccessible en écriture pour l’utilisateur du service '
         f'(UID {os.getuid()}). Réparer les droits des volumes sans supprimer '
+        # cap_drop: [ALL] in compose also removes DAC_OVERRIDE, so a root
+        # chown cannot even read the 0700 vault/backup directories without
+        # adding it back explicitly.
         'de données : docker compose run --rm --user 0:0 --cap-add CHOWN '
+        '--cap-add DAC_OVERRIDE '
         '--entrypoint chown initialize -R 10001:10001 '
         '/data /secrets /public-keys /database-backups'
     )
