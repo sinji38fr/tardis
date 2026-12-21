@@ -81,5 +81,8 @@ def test_unwritable_directory_gives_repair_command(tmp_path, monkeypatch):
     monkeypatch.setattr(
         type(path), 'unlink',
         lambda self, **k: (_ for _ in ()).throw(PermissionError()))
-    with pytest.raises(RuntimeError, match='chown initialize'):
+    with pytest.raises(RuntimeError, match='chown initialize') as excinfo:
         open_lock_file(path)
+    # Without DAC_OVERRIDE, cap_drop: [ALL] leaves root unable to read the
+    # 0700 /secrets and /database-backups directories during the repair.
+    assert '--cap-add CHOWN --cap-add DAC_OVERRIDE' in str(excinfo.value)
