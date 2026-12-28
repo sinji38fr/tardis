@@ -213,3 +213,35 @@ def test_tardis_prefix_env_overrides_and_can_disable(tmp_path, monkeypatch):
     assert Settings.from_env().prefix == ''
     monkeypatch.delenv('TARDIS_PREFIX')
     assert Settings.from_env().prefix == '/tardis'
+
+
+def test_identity_answers_any_host_but_nothing_else_does(tmp_path):
+    # Monitoring discovery probes by machine IP: identity must answer
+    # name/version whatever the Host, prefixed or not, while every other
+    # route keeps the host check, mutations included.
+    settings = Settings('https://backup.example/tardis', tmp_path/'data', tmp_path/'secrets',
+                        tmp_path/'backups', tmp_path/'database-backups')
+    with TestClient(create_app(settings), base_url='http://192.0.2.10:8088') as client:
+        for path in ('/tardis/health', '/tardis/healthz', '/tardis/api/v1/info',
+                     '/health', '/healthz', '/api/v1/info'):
+            response = client.get(path)
+            assert response.status_code == 200, (path, response.text)
+            body = response.json()
+            assert body['name'] == 'tardis'
+            assert len(body['version'].split('.')) == 3
+            assert set(body) <= {'name', 'version', 'status'}
+        assert client.head('/tardis/health').status_code == 200
+        assert client.get('/tardis/').status_code == 400
+        assert client.get('/tardis/api/v1/status').status_code == 400
+        assert client.post('/tardis/api/v1/servers', headers=HEADERS,
+                           json={'name': 'test', 'host': '192.0.2.1'}).status_code == 400
+        assert client.post('/tardis/health', headers=HEADERS).status_code in (400, 405)
+
+
+def test_identity_answers_any_host_without_prefix(client):
+    headers = {'Host': '192.0.2.10'}
+    for path in ('/health', '/healthz', '/api/v1/info'):
+        response = client.get(path, headers=headers)
+        assert response.status_code == 200, (path, response.text)
+        assert response.json()['name'] == 'tardis'
+    assert client.get('/', headers=headers).status_code == 400

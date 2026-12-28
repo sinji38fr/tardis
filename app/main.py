@@ -68,8 +68,16 @@ def create_app(settings=None):
 
     @api.middleware('http')
     async def protect_requests(request: Request, call_next):
+        # Identity endpoints announce name/version publicly, with no
+        # authentication and whatever the Host: monitoring discovery probes
+        # by machine IP, not by the public name. They return nothing else.
+        path = request.url.path
+        if settings.prefix and path.startswith(settings.prefix + '/'):
+            path = path[len(settings.prefix):]
+        identity = request.method in ('GET', 'HEAD') and path in (
+            '/health', '/healthz', '/api/v1/info')
         allowed_hosts = {urlsplit(settings.public_url).hostname, 'localhost', '127.0.0.1', '::1'}
-        if request.url.hostname not in allowed_hosts:
+        if not identity and request.url.hostname not in allowed_hosts:
             return JSONResponse({'detail': 'Hôte refusé : configurer TARDIS_PUBLIC_URL pour cette adresse.'}, status_code=400)
         # No login, but cross-site browser requests must not mutate local configuration.
         if request.method not in ('GET', 'HEAD', 'OPTIONS'):
@@ -116,14 +124,14 @@ def create_app(settings=None):
             raise HTTPException(404, 'Élément introuvable.')
         return row
 
-    @api.get('/healthz')
-    @api.get('/health')
+    @api.api_route('/healthz', methods=['GET', 'HEAD'])
+    @api.api_route('/health', methods=['GET', 'HEAD'])
     def health():
         with store().connect() as db:
             db.execute('SELECT 1').fetchone()
         return {'name': APP_NAME, 'status': 'ok', 'version': APP_VERSION}
 
-    @api.get('/api/v1/info')
+    @api.api_route('/api/v1/info', methods=['GET', 'HEAD'])
     def info():
         # Identity for HTTP monitoring: which application, which version.
         return {'name': APP_NAME, 'version': APP_VERSION, 'status': 'ok'}
@@ -307,10 +315,14 @@ def create_app(settings=None):
     outer = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     outer.state = api.state
 
-    @outer.get('/healthz')
-    @outer.get('/health')
+    @outer.api_route('/healthz', methods=['GET', 'HEAD'])
+    @outer.api_route('/health', methods=['GET', 'HEAD'])
     def outer_health():
         return health()
+
+    @outer.api_route('/api/v1/info', methods=['GET', 'HEAD'])
+    def outer_info():
+        return info()
 
     @outer.get('/', include_in_schema=False)
     def outer_root(request: Request):
